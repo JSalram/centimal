@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
+  PanResponder,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,9 +16,15 @@ import { MonthlyComparisonCard } from '../components/MonthlyComparisonCard';
 import { useExpenseForm } from '../hooks/useExpenseForm';
 import { useMonthlyExpenses } from '../hooks/useMonthlyExpenses';
 
+const HORIZONTAL_SWIPE_ACTIVATION_DX = 24;
+const HORIZONTAL_SWIPE_TRIGGER_DX = 60;
+const HORIZONTAL_SWIPE_FAST_DX = 35;
+const HORIZONTAL_SWIPE_FAST_VX = 0.35;
+
 export default function CentimalHomeScreen() {
   const {
     selectedYearMonth,
+    isCurrentMonth,
     comparisonYearMonth,
     effectiveComparisonYearMonth,
     availableYearMonths,
@@ -31,6 +36,7 @@ export default function CentimalHomeScreen() {
     selectComparisonYearMonth,
     goToPreviousMonth,
     goToNextMonth,
+    goToCurrentMonth,
     addExpense,
     removeExpense,
     refresh,
@@ -40,13 +46,50 @@ export default function CentimalHomeScreen() {
   const form = useExpenseForm();
   const [isFormVisible, setIsFormVisible] = useState<boolean>(false);
 
-  const handleToggleForm = () => {
-    if (isFormVisible) {
-      form.reset();
-      setIsFormVisible(false);
-    } else {
-      setIsFormVisible(true);
-    }
+  const monthNavHandlersRef = useRef({
+    goToPreviousMonth,
+    goToNextMonth,
+  });
+  monthNavHandlersRef.current = {
+    goToPreviousMonth,
+    goToNextMonth,
+  };
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gestureState) => {
+        const absDx = Math.abs(gestureState.dx);
+        const absDy = Math.abs(gestureState.dy);
+        return (
+          absDx > HORIZONTAL_SWIPE_ACTIVATION_DX && absDx > absDy * 1.8
+        );
+      },
+      onPanResponderRelease: (_, gestureState) => {
+        const { dx, vx } = gestureState;
+        const absDx = Math.abs(dx);
+        const absVx = Math.abs(vx);
+
+        const isValidSwipe =
+          absDx >= HORIZONTAL_SWIPE_TRIGGER_DX ||
+          (absDx >= HORIZONTAL_SWIPE_FAST_DX &&
+            absVx >= HORIZONTAL_SWIPE_FAST_VX);
+
+        if (!isValidSwipe) {
+          return;
+        }
+
+        if (dx < 0) {
+          monthNavHandlersRef.current.goToNextMonth();
+        } else {
+          monthNavHandlersRef.current.goToPreviousMonth();
+        }
+      },
+    })
+  ).current;
+
+  const handleOpenForm = () => {
+    setIsFormVisible(true);
   };
 
   const handleFormSuccess = () => {
@@ -70,21 +113,13 @@ export default function CentimalHomeScreen() {
 
         <Pressable
           accessibilityRole="button"
-          onPress={handleToggleForm}
+          onPress={handleOpenForm}
           style={({ pressed }) => [
             styles.primaryActionButton,
-            isFormVisible && styles.primaryActionButtonSecondary,
             pressed && styles.primaryActionButtonPressed,
           ]}
         >
-          <Text
-            style={[
-              styles.primaryActionText,
-              isFormVisible && styles.primaryActionTextSecondary,
-            ]}
-          >
-            {isFormVisible ? 'Cerrar' : '+ Gasto'}
-          </Text>
+          <Text style={styles.primaryActionText}>+ Gasto</Text>
         </Pressable>
       </View>
 
@@ -97,10 +132,7 @@ export default function CentimalHomeScreen() {
         </View>
       )}
 
-      <KeyboardAvoidingView
-        style={styles.keyboardContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.swipeContainer} {...panResponder.panHandlers}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -115,24 +147,16 @@ export default function CentimalHomeScreen() {
             />
           }
         >
-          {isFormVisible && (
-            <AddExpenseForm
-              form={form}
-              isSubmitting={isMutating}
-              onCreateExpense={addExpense}
-              onSuccess={handleFormSuccess}
-              onCancel={handleFormCancel}
-            />
-          )}
-
           <MonthlyComparisonCard
             selectedYearMonth={selectedYearMonth}
+            isCurrentMonth={isCurrentMonth}
             comparisonYearMonth={comparisonYearMonth}
             effectiveComparisonYearMonth={effectiveComparisonYearMonth}
             availableYearMonths={availableYearMonths}
             comparison={comparison}
             onPreviousMonth={goToPreviousMonth}
             onNextMonth={goToNextMonth}
+            onGoToCurrentMonth={goToCurrentMonth}
             onSelectComparisonMonth={selectComparisonYearMonth}
           />
 
@@ -141,12 +165,19 @@ export default function CentimalHomeScreen() {
             isLoading={isLoading}
             isMutating={isMutating}
             onDeleteExpense={removeExpense}
-            onPressAddFirst={
-              isFormVisible ? undefined : () => setIsFormVisible(true)
-            }
+            onPressAddFirst={handleOpenForm}
           />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
+
+      <AddExpenseForm
+        visible={isFormVisible}
+        form={form}
+        isSubmitting={isMutating}
+        onCreateExpense={addExpense}
+        onSuccess={handleFormSuccess}
+        onCancel={handleFormCancel}
+      />
     </SafeAreaView>
   );
 }
@@ -181,9 +212,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
   },
-  primaryActionButtonSecondary: {
-    backgroundColor: '#E2E8F0',
-  },
   primaryActionButtonPressed: {
     opacity: 0.85,
   },
@@ -191,9 +219,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
-  },
-  primaryActionTextSecondary: {
-    color: '#0F172A',
   },
   errorBanner: {
     marginHorizontal: 16,
@@ -220,7 +245,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#991B1B',
   },
-  keyboardContainer: {
+  swipeContainer: {
     flex: 1,
   },
   scrollContent: {

@@ -22,6 +22,7 @@ export interface UseMonthlyExpensesOptions {
 
 export interface UseMonthlyExpensesResult {
   readonly selectedYearMonth: string;
+  readonly isCurrentMonth: boolean;
   readonly comparisonYearMonth: string | null;
   readonly effectiveComparisonYearMonth: string;
   readonly availableYearMonths: readonly string[];
@@ -34,6 +35,7 @@ export interface UseMonthlyExpensesResult {
   readonly selectComparisonYearMonth: (yearMonth: string | null) => void;
   readonly goToPreviousMonth: () => void;
   readonly goToNextMonth: () => void;
+  readonly goToCurrentMonth: () => void;
   readonly addExpense: (input: CreateExpenseInput) => Promise<Expense>;
   readonly removeExpense: (id: string) => Promise<void>;
   readonly refresh: () => Promise<void>;
@@ -90,6 +92,9 @@ export function useMonthlyExpenses(
   const [error, setError] = useState<string | null>(null);
 
   const activeRequestIdRef = useRef<number>(0);
+
+  const currentYearMonth = getCurrentYearMonth();
+  const isCurrentMonth = selectedYearMonth === currentYearMonth;
 
   const effectiveComparisonYearMonth = useMemo(
     () => comparisonYearMonth ?? getPreviousYearMonth(selectedYearMonth),
@@ -154,12 +159,12 @@ export function useMonthlyExpenses(
 
   const availableYearMonths = useMemo(() => {
     const merged = new Set<string>([
-      getCurrentYearMonth(),
+      currentYearMonth,
       selectedYearMonth,
       ...storedYearMonths,
     ]);
     return Array.from(merged).sort((a, b) => b.localeCompare(a));
-  }, [selectedYearMonth, storedYearMonths]);
+  }, [currentYearMonth, selectedYearMonth, storedYearMonths]);
 
   const selectYearMonth = useCallback((yearMonth: string) => {
     assertValidYearMonth(yearMonth);
@@ -181,6 +186,11 @@ export function useMonthlyExpenses(
 
   const goToNextMonth = useCallback(() => {
     setSelectedYearMonthState((prev) => shiftYearMonth(prev, 1));
+    setComparisonYearMonthState(null);
+  }, []);
+
+  const goToCurrentMonth = useCallback(() => {
+    setSelectedYearMonthState(getCurrentYearMonth());
     setComparisonYearMonthState(null);
   }, []);
 
@@ -243,6 +253,7 @@ export function useMonthlyExpenses(
 
   return {
     selectedYearMonth,
+    isCurrentMonth,
     comparisonYearMonth,
     effectiveComparisonYearMonth,
     availableYearMonths,
@@ -255,6 +266,7 @@ export function useMonthlyExpenses(
     selectComparisonYearMonth,
     goToPreviousMonth,
     goToNextMonth,
+    goToCurrentMonth,
     addExpense,
     removeExpense,
     refresh: loadMonthData,

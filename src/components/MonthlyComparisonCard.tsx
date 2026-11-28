@@ -95,23 +95,27 @@ function formatPercentageChange(percentage: number | null): string {
 
 export interface MonthlyComparisonCardProps {
   readonly selectedYearMonth: string;
+  readonly isCurrentMonth: boolean;
   readonly comparisonYearMonth: string | null;
   readonly effectiveComparisonYearMonth: string;
   readonly availableYearMonths: readonly string[];
   readonly comparison: MonthComparison;
   readonly onPreviousMonth: () => void;
   readonly onNextMonth: () => void;
+  readonly onGoToCurrentMonth: () => void;
   readonly onSelectComparisonMonth: (yearMonth: string | null) => void;
 }
 
 export function MonthlyComparisonCard({
   selectedYearMonth,
+  isCurrentMonth,
   comparisonYearMonth,
   effectiveComparisonYearMonth,
   availableYearMonths,
   comparison,
   onPreviousMonth,
   onNextMonth,
+  onGoToCurrentMonth,
   onSelectComparisonMonth,
 }: MonthlyComparisonCardProps) {
   const { current, previous, differenceCents, percentageChange } = comparison;
@@ -166,6 +170,23 @@ export function MonthlyComparisonCard({
               ? '1 gasto registrado'
               : `${current.transactionCount} gastos registrados`}
           </Text>
+
+          {!isCurrentMonth && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Volver al mes actual"
+              onPress={onGoToCurrentMonth}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.currentMonthButton,
+                pressed && styles.currentMonthButtonPressed,
+              ]}
+            >
+              <Text style={styles.currentMonthButtonText}>
+                Volver al mes actual
+              </Text>
+            </Pressable>
+          )}
         </View>
 
         <Pressable
@@ -343,7 +364,9 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   monthTitleContainer: {
+    flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 8,
   },
   monthTitle: {
     fontSize: 17,
@@ -354,6 +377,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#64748B',
     marginTop: 2,
+  },
+  currentMonthButton: {
+    marginTop: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: '#E2E8F0',
+  },
+  currentMonthButtonPressed: {
+    backgroundColor: '#CBD5E1',
+  },
+  currentMonthButtonText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#0F172A',
   },
   totalAmount: {
     fontSize: 32,
