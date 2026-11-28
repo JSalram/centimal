@@ -1,56 +1,134 @@
-# Welcome to your Expo app 👋
+# Centimal
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Aplicación móvil multiplataforma (**iOS** y **Android**) para el registro y control de gastos personales, diseñada con arquitectura **Local-First** en React Native, Expo Router y TypeScript. Permite contabilizar el gasto mensual, analizar el desglose por categorías y comparar cualquier mes frente al mes anterior o frente a períodos históricos.
 
-## Get started
+---
 
-1. Install dependencies
+## Funcionalidades principales
 
-   ```bash
-   npm install
-   ```
+- **Registro ágil de gastos:** Alta de movimientos con importe en euros (admite coma o punto decimal), concepto, categoría y fecha con atajos rápidos (`Hoy`, `Ayer` o fecha manual en formato `AAAA-MM-DD`).
+- **Contabilidad mensual y desglose por categoría:** Cálculo automático del gasto total del mes seleccionado y distribución porcentual entre 7 categorías (`Alimentación`, `Transporte`, `Vivienda`, `Ocio`, `Salud`, `Servicios` y `Otros`).
+- **Comparativa intermensual:** Comparación inmediata del mes seleccionado frente al mes anterior o frente a cualquier otro mes con datos registrados, mostrando la variación absoluta en euros y el porcentaje de cambio.
+- **Almacenamiento 100 % local y offline:** Persistencia nativa en SQLite (`centimal.db`) sin necesidad de conexión a internet ni cuentas externas.
+- **Gestión segura de movimientos:** Listado cronológico de los gastos del mes con confirmación nativa previa a la eliminación y actualización mediante gesto _pull-to-refresh_.
 
-2. Start the app
+---
 
-   ```bash
-   npx expo start
-   ```
+## Arquitectura y decisiones técnicas
 
-In the output, you'll find options to open the app in a
+El proyecto sigue una arquitectura en capas con dependencias unidireccionales hacia el dominio puro:
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+```text
+┌──────────────────────────────────────────────────────────┐
+│  src/app/ + src/components/   (UI, formularios y listas) │
+└────────────────────────────┬─────────────────────────────┘
+                             │ consume
+                             ▼
+┌──────────────────────────────────────────────────────────┐
+│  src/hooks/                   (Estado reactivo y casos)  │
+└──────────────┬─────────────────────────────┬─────────────┘
+               │ llama                       │ invoca
+               ▼                             ▼
+┌────────────────────────────┐  ┌──────────────────────────┐
+│  src/infrastructure/       │  │  src/domain/             │
+│  (Repositorio expo-sqlite) │->│  (Entidades y cálculos   │
+│                            │  │   puros sin framework)   │
+└────────────────────────────┘  └──────────────────────────┘
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+- **Exactitud aritmética en céntimos:** Todos los importes se validan y almacenan como números enteros en céntimos (`amountCents`) para evitar errores de precisión en coma flotante (`IEEE 754`).
+- **Persistencia SQLite optimizada:** Conexión _singleton_ en modo `WAL` (_Write-Ahead Logging_), migraciones de esquema versionadas mediante `PRAGMA user_version` e índice compuesto `(year_month, date_iso DESC)` para consultas mensuales instantáneas.
+- **Consistencia de fechas locales:** Las fechas ISO (`YYYY-MM-DD`) y las claves de agrupación mensual (`YYYY-MM`) se calculan con el reloj local del dispositivo, evitando desfases horarios con UTC.
+- **Desacoplamiento de repositorio:** `useMonthlyExpenses` depende de la interfaz `ExpenseRepository`, facilitando pruebas aisladas o futuras extensiones de sincronización sin modificar la capa visual.
 
-### Other setup steps
+---
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Estructura del proyecto
 
-## Learn more
+```text
+centimal/
+├── assets/                                  # Iconos y recursos gráficos de la app
+├── src/
+│   ├── app/                                 # Rutas y navegación (Expo Router)
+│   │   ├── _layout.tsx                      # Layout raíz con SafeAreaProvider y Stack
+│   │   └── index.tsx                        # Pantalla principal de Centimal
+│   ├── components/                          # Componentes visuales reutilizables
+│   │   ├── AddExpenseForm.tsx               # Formulario de alta de gastos
+│   │   ├── ExpenseList.tsx                  # Listado mensual con borrado confirmado
+│   │   └── MonthlyComparisonCard.tsx        # Resumen mensual, comparativa y categorías
+│   ├── domain/                              # Lógica de negocio pura (sin React/Expo)
+│   │   ├── expense.ts                       # Entidades, categorías y validación de céntimos/fechas
+│   │   └── monthlyAnalytics.ts              # Agregaciones mensuales y comparativas intermensuales
+│   ├── hooks/                               # Gestión de estado reactivo y formularios
+│   │   ├── useExpenseForm.ts                # Normalización decimal y validación de entradas
+│   │   └── useMonthlyExpenses.ts            # Orquestación de consultas, mutaciones y comparativas
+│   └── infrastructure/                      # Acceso a datos y migraciones SQLite
+│       ├── database.ts                      # Inicialización singleton y PRAGMA user_version
+│       └── sqliteExpenseRepository.ts       # Implementación SQLite de ExpenseRepository
+├── app.json                                 # Configuración de Expo (com.teamsalram.centimal)
+├── eas.json                                 # Perfiles de compilación con EAS Build
+├── package.json
+└── tsconfig.json
 
-To learn more about developing your project with Expo, look at the following resources:
+```
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+---
 
-## Join the community
+## Stack tecnológico
 
-Join our community of developers creating universal apps.
+| Tecnología                         | Uso en el proyecto                                               |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| **React Native + Expo**            | Base multiplataforma nativa para iOS y Android                   |
+| **Expo Router**                    | Enrutamiento basado en archivos (`src/app/`)                     |
+| **TypeScript**                     | Tipado estricto de dominio, repositorios, hooks y UI             |
+| **Expo SQLite (`expo-sqlite`)**    | Base de datos relacional local en dispositivo                    |
+| **React Native Safe Area Context** | Gestión de márgenes seguros en iOS y Android _edge-to-edge_      |
+| **EAS Build**                      | Compilación en la nube de binarios instalables (`.apk` / `.aab`) |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+---
+
+## Instalación y desarrollo local
+
+1. **Instalar dependencias:**
+
+```bash
+npm install
+```
+
+2. **Verificar tipos con TypeScript:**
+
+```bash
+npx tsc --noEmit
+```
+
+3. **Arrancar el servidor de desarrollo de Expo:**
+
+```bash
+npx expo start
+```
+
+Escanea el código QR con **Expo Go** en tu dispositivo móvil o pulsa `a` / `i` en la terminal para abrirlo en un emulador de Android o simulador de iOS.
+
+---
+
+## Compilación de APK para Android (EAS Build)
+
+Para generar un archivo `.apk` instalable directamente en dispositivos Android mediante el perfil `preview` configurado en `eas.json` (`"buildType": "apk"`):
+
+```bash
+eas build -p android --profile preview
+```
+
+Al finalizar la compilación, EAS mostrará un código QR y un enlace de descarga directa del `.apk` firmado.
+
+---
+
+## Hoja de ruta
+
+- [ ] Edición de gastos existentes (importe, concepto, categoría y fecha).
+- [ ] Presupuestos mensuales globales y por categoría con indicadores de progreso.
+- [ ] Gastos recurrentes / fijos mensuales.
+- [ ] Búsqueda y filtrado de movimientos, junto con gráficas de evolución histórica.
+- [ ] Exportación de informes mensuales a CSV / PDF y soporte para tema oscuro.
+- [ ] Suite de tests unitarios para la capa `src/domain/`.
