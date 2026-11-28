@@ -1,98 +1,231 @@
-import * as Device from 'expo-device';
-import { Platform, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AddExpenseForm } from '../components/AddExpenseForm';
+import { ExpenseList } from '../components/ExpenseList';
+import { MonthlyComparisonCard } from '../components/MonthlyComparisonCard';
+import { useExpenseForm } from '../hooks/useExpenseForm';
+import { useMonthlyExpenses } from '../hooks/useMonthlyExpenses';
 
-import { AnimatedIcon } from '@/components/animated-icon';
-import { HintRow } from '@/components/hint-row';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+export default function CentimalHomeScreen() {
+  const {
+    selectedYearMonth,
+    comparisonYearMonth,
+    effectiveComparisonYearMonth,
+    availableYearMonths,
+    expenses,
+    comparison,
+    isLoading,
+    isMutating,
+    error,
+    selectComparisonYearMonth,
+    goToPreviousMonth,
+    goToNextMonth,
+    addExpense,
+    removeExpense,
+    refresh,
+    clearError,
+  } = useMonthlyExpenses();
 
-function getDevMenuHint() {
-  if (Platform.OS === 'web') {
-    return <ThemedText type="small">use browser devtools</ThemedText>;
-  }
-  if (Device.isDevice) {
-    return (
-      <ThemedText type="small">
-        shake device or press <ThemedText type="code">m</ThemedText> in terminal
-      </ThemedText>
-    );
-  }
-  const shortcut = Platform.OS === 'android' ? 'cmd+m (or ctrl+m)' : 'cmd+d';
+  const form = useExpenseForm();
+  const [isFormVisible, setIsFormVisible] = useState<boolean>(false);
+
+  const handleToggleForm = () => {
+    if (isFormVisible) {
+      form.reset();
+      setIsFormVisible(false);
+    } else {
+      setIsFormVisible(true);
+    }
+  };
+
+  const handleFormSuccess = () => {
+    setIsFormVisible(false);
+  };
+
+  const handleFormCancel = () => {
+    form.reset();
+    setIsFormVisible(false);
+  };
+
   return (
-    <ThemedText type="small">
-      press <ThemedText type="code">{shortcut}</ThemedText>
-    </ThemedText>
-  );
-}
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <StatusBar barStyle="dark-content" />
 
-export default function HomeScreen() {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedView style={styles.heroSection}>
-          <AnimatedIcon />
-          <ThemedText type="title" style={styles.title}>
-            Welcome to&nbsp;Expo
-          </ThemedText>
-        </ThemedView>
+      <View style={styles.topBar}>
+        <View>
+          <Text style={styles.appTitle}>Centimal</Text>
+          <Text style={styles.appSubtitle}>Control de gastos mensual</Text>
+        </View>
 
-        <ThemedText type="code" style={styles.code}>
-          get started
-        </ThemedText>
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleToggleForm}
+          style={({ pressed }) => [
+            styles.primaryActionButton,
+            isFormVisible && styles.primaryActionButtonSecondary,
+            pressed && styles.primaryActionButtonPressed,
+          ]}
+        >
+          <Text
+            style={[
+              styles.primaryActionText,
+              isFormVisible && styles.primaryActionTextSecondary,
+            ]}
+          >
+            {isFormVisible ? 'Cerrar' : '+ Gasto'}
+          </Text>
+        </Pressable>
+      </View>
 
-        <ThemedView type="backgroundElement" style={styles.stepContainer}>
-          <HintRow
-            title="Try editing"
-            hint={<ThemedText type="code">src/app/index.tsx</ThemedText>}
+      {error && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorMessage}>{error}</Text>
+          <Pressable onPress={clearError} hitSlop={8}>
+            <Text style={styles.errorDismissText}>Cerrar</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <KeyboardAvoidingView
+        style={styles.keyboardContainer}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoading}
+              onRefresh={() => {
+                void refresh();
+              }}
+              tintColor="#0F172A"
+            />
+          }
+        >
+          {isFormVisible && (
+            <AddExpenseForm
+              form={form}
+              isSubmitting={isMutating}
+              onCreateExpense={addExpense}
+              onSuccess={handleFormSuccess}
+              onCancel={handleFormCancel}
+            />
+          )}
+
+          <MonthlyComparisonCard
+            selectedYearMonth={selectedYearMonth}
+            comparisonYearMonth={comparisonYearMonth}
+            effectiveComparisonYearMonth={effectiveComparisonYearMonth}
+            availableYearMonths={availableYearMonths}
+            comparison={comparison}
+            onPreviousMonth={goToPreviousMonth}
+            onNextMonth={goToNextMonth}
+            onSelectComparisonMonth={selectComparisonYearMonth}
           />
-          <HintRow title="Dev tools" hint={getDevMenuHint()} />
-          <HintRow
-            title="Fresh start"
-            hint={<ThemedText type="code">npm run reset-project</ThemedText>}
-          />
-        </ThemedView>
 
-        {Platform.OS === 'web' && <WebBadge />}
-      </SafeAreaView>
-    </ThemedView>
+          <ExpenseList
+            expenses={expenses}
+            isLoading={isLoading}
+            isMutating={isMutating}
+            onDeleteExpense={removeExpense}
+            onPressAddFirst={
+              isFormVisible ? undefined : () => setIsFormVisible(true)
+            }
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    flexDirection: 'row',
-  },
   safeArea: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.three,
-    maxWidth: MaxContentWidth,
+    backgroundColor: '#F1F5F9',
   },
-  heroSection: {
+  topBar: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  appTitle: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#0F172A',
+    letterSpacing: -0.5,
+  },
+  appSubtitle: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  primaryActionButton: {
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  primaryActionButtonSecondary: {
+    backgroundColor: '#E2E8F0',
+  },
+  primaryActionButtonPressed: {
+    opacity: 0.85,
+  },
+  primaryActionText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  primaryActionTextSecondary: {
+    color: '#0F172A',
+  },
+  errorBanner: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  errorMessage: {
     flex: 1,
-    paddingHorizontal: Spacing.four,
-    gap: Spacing.four,
+    fontSize: 13,
+    color: '#B91C1C',
+    fontWeight: '500',
   },
-  title: {
-    textAlign: 'center',
+  errorDismissText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
   },
-  code: {
-    textTransform: 'uppercase',
+  keyboardContainer: {
+    flex: 1,
   },
-  stepContainer: {
-    gap: Spacing.three,
-    alignSelf: 'stretch',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.four,
-    borderRadius: Spacing.four,
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+    gap: 14,
   },
 });
